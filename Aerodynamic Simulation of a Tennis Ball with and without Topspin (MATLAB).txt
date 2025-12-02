@@ -1,0 +1,192 @@
+% Physical constants
+mass = 0.057;
+radius = 0.0335;
+cross_sectional_area = pi * radius^2;
+air_density = 1.225;
+drag_coefficient = 0.5;
+gravity = 9.81;
+spin_rate_rpm = 5000;
+angular_velocity = spin_rate_rpm * 2 * pi / 60;
+coefficient_of_restitution = 0.7;
+ground_level = 0.0;
+
+% Initial conditions
+initial_horizontal_velocity = 30;
+initial_vertical_velocity = 0.0;
+initial_height = 30;
+initial_position = [0.0, initial_height];
+
+% Time settings
+time_step = 0.1;
+total_time = 10;
+
+% Data storage
+trajectory_no_spin = initial_position;
+velocity_no_spin = [initial_horizontal_velocity, initial_vertical_velocity];
+
+trajectory_spin = initial_position;
+velocity_spin = [initial_horizontal_velocity, initial_vertical_velocity];
+
+% --- Simulation without topspin ---
+while trajectory_no_spin(end, 2) > ground_level || norm(velocity_no_spin) > 0.1
+    pos = trajectory_no_spin(end, :);
+    vel = velocity_no_spin;
+    speed = norm(vel);
+
+    if speed > 0
+        drag_force_magnitude = 0.5 * air_density * drag_coefficient * cross_sectional_area * speed^2;
+        drag_force = -drag_force_magnitude * vel / speed;
+        acceleration = (drag_force / mass) + [0, -gravity];
+    else
+        acceleration = [0, -gravity];
+    end
+
+    velocity_no_spin = velocity_no_spin + acceleration * time_step;
+    pos = pos + velocity_no_spin * time_step;
+
+    if pos(2) < ground_level
+        pos(2) = ground_level;
+        velocity_no_spin(2) = velocity_no_spin(2) * -coefficient_of_restitution;
+        if velocity_no_spin(2) < 0.1
+            velocity_no_spin(2) = 0;
+        end
+    end
+
+    trajectory_no_spin = [trajectory_no_spin; pos];
+    if size(trajectory_no_spin, 1) > total_time / time_step * 2
+        break;
+    end
+end
+
+% --- Simulation with topspin ---
+if initial_horizontal_velocity > 0
+    lift_coefficient = 0.5 * (radius * angular_velocity) / initial_horizontal_velocity;
+else
+    lift_coefficient = 0;
+end
+lift_coefficient = min(lift_coefficient, 0.5);
+
+while trajectory_spin(end, 2) > ground_level || norm(velocity_spin) > 0.1
+    pos = trajectory_spin(end, :);
+    vel = velocity_spin;
+    speed = norm(vel);
+
+    if speed > 0
+        drag_force_magnitude = 0.5 * air_density * drag_coefficient * cross_sectional_area * speed^2;
+        drag_force = -drag_force_magnitude * vel / speed;
+        magnus_force_magnitude = 0.5 * air_density * lift_coefficient * cross_sectional_area * speed^2;
+        magnus_force = [0, -magnus_force_magnitude];
+        acceleration = (drag_force + magnus_force) / mass + [0, -gravity];
+    else
+        acceleration = [0, -gravity];
+    end
+
+    velocity_spin = velocity_spin + acceleration * time_step;
+    pos = pos + velocity_spin * time_step;
+
+    if pos(2) < ground_level
+        pos(2) = ground_level;
+        velocity_spin(2) = velocity_spin(2) * -coefficient_of_restitution;
+        if velocity_spin(2) < 0.1
+            velocity_spin(2) = 0;
+        end
+    end
+
+    trajectory_spin = [trajectory_spin; pos];
+    if size(trajectory_spin, 1) > total_time / time_step * 2
+        break;
+    end
+end
+
+% --- Plotting ---
+figure;
+plot(trajectory_no_spin(:, 1), trajectory_no_spin(:, 2), 'DisplayName', 'Without Topspin');
+hold on;
+plot(trajectory_spin(:, 1), trajectory_spin(:, 2), 'DisplayName', 'With Topspin (5000 rpm)');
+yline(ground_level, 'k-', 'DisplayName', 'Ground');
+scatter(trajectory_no_spin(end, 1), trajectory_no_spin(end, 2), 'b', 'o', 'DisplayName', 'Ball (No Spin)');
+scatter(trajectory_spin(end, 1), trajectory_spin(end, 2), 'r', 'o', 'DisplayName', 'Ball (Topspin)');
+
+xlabel('Horizontal Distance (m)');
+ylabel('Vertical Distance (m)');
+title('Full Trajectory of a Tennis Ball with and without Topspin (Multiple Bounces)');
+grid on;
+legend('Location', 'northeast');
+ylim([0, initial_height + 2]);
+xlim([0, max([max(trajectory_no_spin(:, 1)), max(trajectory_spin(:, 1))]) + 5]);
+pbaspect([max([max(trajectory_no_spin(:, 1)), max(trajectory_spin(:, 1))]) + 5, initial_height + 2, 1]);
+
+
+% --- Animation with Spinning ---
+
+axis([0, max([max(trajectory_no_spin(:, 1)), max(trajectory_spin(:, 1))]) + 1, 0, initial_height + 2]);
+xlabel('Horizontal Distance (m)');
+ylabel('Vertical Distance (m)');
+title('Animation of Tennis Ball Trajectory with Spin');
+hold on;
+yline(ground_level, 'k-', 'DisplayName', 'Ground');
+
+% Initialize ball markers
+ball_no_spin_handle = plot(NaN, NaN, 'bo', 'MarkerSize', 10, 'DisplayName', 'No Spin');
+ball_spin_handle = plot(NaN, NaN, 'ro', 'MarkerSize', 10, 'DisplayName', 'Topspin');
+
+% Initialize spin visualization for the ball with topspin
+spin_line_length = radius * 40; % Adjust for visual size
+spin_line_no_spin_handle = plot([NaN, NaN], [NaN, NaN], 'b-', 'LineWidth', 1);
+spin_line_spin_handle = plot([NaN, NaN], [NaN, NaN], 'r-', 'LineWidth', 1);
+
+legend('Location', 'northeast');
+pbaspect([max([max(trajectory_no_spin(:, 1)), max(trajectory_spin(:, 1))]) + 1, initial_height + 2, 1]);
+hold off;
+
+num_frames = max(size(trajectory_no_spin, 1), size(trajectory_spin, 1));
+total_rotation_angle = 0;
+
+for i = 1:num_frames
+    % --- Update position of ball without spin ---
+    if i <= size(trajectory_no_spin, 1)
+        x_no_spin = trajectory_no_spin(i, 1);
+        y_no_spin = trajectory_no_spin(i, 2);
+        set(ball_no_spin_handle, 'XData', x_no_spin, 'YData', y_no_spin);
+        % For no spin, keep a static line (optional)
+        angle_no_spin = total_rotation_angle + angular_velocity * time_step; % Fixed angle
+        x_spin_no = [x_no_spin - (spin_line_length/2) * cos(angle_no_spin), x_no_spin + (spin_line_length/2) * cos(angle_no_spin)];
+        y_spin_no = [y_no_spin - (spin_line_length/2) * sin(angle_no_spin), y_no_spin + (spin_line_length/2) * sin(angle_no_spin)];
+        set(spin_line_no_spin_handle, 'XData', x_spin_no, 'YData', y_spin_no);
+    else
+        set(ball_no_spin_handle, 'XData', NaN, 'YData', NaN);
+        set(spin_line_no_spin_handle, 'XData', [NaN, NaN], 'YData', [NaN, NaN]);
+    end
+
+    % --- Update position and spin of ball with topspin ---
+    if i <= size(trajectory_spin, 1)
+        x_spin = trajectory_spin(i, 1);
+        y_spin = trajectory_spin(i, 2);
+        set(ball_spin_handle, 'XData', x_spin, 'YData', y_spin);
+
+        % Update rotation angle for topspin
+        total_rotation_angle = total_rotation_angle + angular_velocity * time_step;
+
+        % Calculate endpoints of the spinning line
+        x_spin_line = [x_spin - (spin_line_length/2) * cos(total_rotation_angle), x_spin + (spin_line_length/2) * cos(total_rotation_angle)];
+        y_spin_line = [y_spin - (spin_line_length/2) * sin(total_rotation_angle), y_spin + (spin_line_length/2) * sin(total_rotation_angle)];
+        set(spin_line_spin_handle, 'XData', x_spin_line, 'YData', y_spin_line);
+    else
+        set(ball_spin_handle, 'XData', NaN, 'YData', NaN);
+        set(spin_line_spin_handle, 'XData', [NaN, NaN], 'YData', [NaN, NaN]);
+    end
+
+    drawnow;
+    pause(time_step); % Adjust pause time for animation speed
+end
+
+hold off;
+
+% --- Displaying final state ---
+disp("\nFinal state without Topspin:");
+fprintf("  Position: x=%.2f m, y=%.2f m\n", trajectory_no_spin(end, 1), trajectory_no_spin(end, 2));
+fprintf("  Velocity: vx=%.2f m/s, vy=%.2f m/s\n", velocity_no_spin(1), velocity_no_spin(2));
+
+disp("\nFinal state with Topspin:");
+fprintf("  Position: x=%.2f m, y=%.2f m\n", trajectory_spin(end, 1), trajectory_spin(end, 2));
+fprintf("  Velocity: vx=%.2f m/s, vy=%.2f m/s\n", velocity_spin(1), velocity_spin(2));
